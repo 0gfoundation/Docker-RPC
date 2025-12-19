@@ -1,0 +1,72 @@
+services:
+  0g-rpc-node:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: 0g-rpc-galileo
+    restart: unless-stopped
+    environment:
+      # Node identification
+      - MONIKER=my-0g-rpc-node
+
+      # Network configuration
+      - NETWORK_ID=16602
+
+      # Data paths (inside container)
+      - DATA_PATH=/data
+      - GETH_HOME=/data/geth-home
+      - CONSENSUS_HOME=/data/0gchaind-home
+
+      # Optional: Set your external IP for P2P connections
+      # - EXTERNAL_ADDRESS=your.public.ip.address
+
+      # Optional: Add persistent peers (comma-separated)
+      # - PERSISTENT_PEERS=node_id@ip:port,node_id2@ip2:port
+
+      # Optional: Add seed nodes (comma-separated)
+      # - SEEDS=seed_node_id@ip:port
+
+    ports:
+      # Geth JSON-RPC
+      - "8545:8545"
+      # Geth WebSocket
+      - "8546:8546"
+      # Geth P2P
+      - "30303:30303"
+      - "30303:30303/udp"
+
+      # 0gchaind P2P
+      - "26656:26656"
+      # 0gchaind RPC
+      - "26657:26657"
+      # 0gchaind ABCI
+      - "26658:26658"
+      # REST API
+      - "1317:1317"
+      # gRPC
+      - "9090:9090"
+      # gRPC Web
+      - "9091:9091"
+
+    volumes:
+      # Persistent data storage
+      - 0g-data:/data
+      # Optional: Mount logs for debugging
+      - ./logs:/var/log
+
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:26657/status"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "100m"
+        max-file: "5"
+
+volumes:
+  0g-data:
+    driver: local
