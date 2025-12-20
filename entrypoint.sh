@@ -41,7 +41,7 @@ fi
 JWT_FILE="${GETH_HOME}/jwt.hex"
 if [ ! -f "${JWT_FILE}" ]; then
     echo "[INFO] Generating JWT authentication token..."
-    openssl rand -hex 32 > ${JWT_FILE}
+    echo -n "0x$(openssl rand -hex 32)" > ${JWT_FILE}
     echo "[INFO] JWT token generated"
 else
     echo "[INFO] JWT token already exists"
