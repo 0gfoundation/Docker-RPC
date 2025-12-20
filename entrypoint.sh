@@ -38,15 +38,18 @@ else
 fi
 
 # Generate JWT token if not exists
-JWT_FILE="${CONSENSUS_HOME}/config/jwt.hex"
+JWT_FILE="${GETH_HOME}/jwt.hex"
 if [ ! -f "${JWT_FILE}" ]; then
     echo "[INFO] Generating JWT authentication token..."
     openssl rand -hex 32 > ${JWT_FILE}
-    cp ${JWT_FILE} ${GETH_HOME}/jwt.hex
     echo "[INFO] JWT token generated"
 else
     echo "[INFO] JWT token already exists"
 fi
+
+# Copy JWT to consensus home and working directory (0gchaind needs it in cwd)
+cp ${JWT_FILE} ${CONSENSUS_HOME}/config/jwt.hex
+cp ${JWT_FILE} /data/jwt.hex
 
 # Configure for RPC access - update config.toml
 CONFIG_FILE="${CONSENSUS_HOME}/config/config.toml"
