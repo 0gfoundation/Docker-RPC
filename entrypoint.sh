@@ -58,9 +58,8 @@ else
     echo "[INFO] JWT token already exists"
 fi
 
-# Copy JWT and KZG to working directory (0gchaind needs them in cwd)
-cp -f ${CONSENSUS_HOME}/config/jwt.hex ${DATA_PATH}/jwt.hex
-cp -f /opt/0g/kzg-trusted-setup.json ${DATA_PATH}/kzg-trusted-setup.json
+# Copy JWT to /opt/0g directory (0gchaind runs from there and needs jwt.hex in cwd)
+cp -f ${CONSENSUS_HOME}/config/jwt.hex /opt/0g/jwt.hex
 
 # Update moniker in config.toml
 sed -i "s/moniker = .*/moniker = \"${MONIKER}\"/" ${CONSENSUS_HOME}/config/config.toml
