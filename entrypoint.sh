@@ -1,36 +1,48 @@
 #!/bin/bash
 set -e
 
-DATA_PATH="${DATA_PATH:-/data}"
-GETH_HOME="${DATA_PATH}/geth-home"
-CONSENSUS_HOME="${DATA_PATH}/0gchaind-home"
+DATA_PATH="/data"
+OG_HOME="${DATA_PATH}/0g-home"
+GETH_HOME="${OG_HOME}/geth-home"
+CONSENSUS_HOME="${OG_HOME}/0gchaind-home"
+LOG_DIR="${OG_HOME}/log"
 MONIKER="${MONIKER:-0g-rpc-node}"
 
 echo "=========================================="
 echo "  0G RPC Node - Testnet (Galileo)"
 echo "=========================================="
 
+# Copy the pre-packaged 0g-home structure if not exists
+if [ ! -d "${OG_HOME}" ]; then
+    echo "[INFO] Copying 0g-home directory structure..."
+    cp -r /opt/0g/0g-home ${DATA_PATH}/
+    mkdir -p ${LOG_DIR}
+    echo "[INFO] Directory structure created"
+fi
+
 # Initialize Geth if not already done
-if [ ! -d "${GETH_HOME}/geth" ]; then
+if [ ! -d "${GETH_HOME}/geth/chaindata" ]; then
     echo "[INFO] Initializing Geth execution client..."
-    geth init --datadir ${GETH_HOME} /opt/0g/geth-genesis.json
+    /opt/0g/geth init --datadir ${GETH_HOME} /opt/0g/geth-genesis.json
     echo "[INFO] Geth initialized successfully"
 else
     echo "[INFO] Geth already initialized, skipping..."
 fi
 
-# Initialize 0gchaind if not already done
-if [ ! -f "${CONSENSUS_HOME}/config/genesis.json" ]; then
+# Initialize 0gchaind if priv_validator_key.json doesn't exist
+if [ ! -f "${CONSENSUS_HOME}/config/priv_validator_key.json" ]; then
     echo "[INFO] Initializing 0gchaind consensus client..."
-    0gchaind init ${MONIKER} --home ${CONSENSUS_HOME} --chain-id zgtendermint_16602-1
 
-    # Copy genesis and config files
-    cp /opt/0g/genesis.json ${CONSENSUS_HOME}/config/genesis.json
+    # Initialize to a temp directory
+    /opt/0g/0gchaind init ${MONIKER} --home ${DATA_PATH}/tmp --chaincfg.chain-spec testnet
 
-    # Copy geth config if exists
-    if [ -f "/opt/0g/geth-config.toml" ]; then
-        cp /opt/0g/geth-config.toml ${GETH_HOME}/geth-config.toml
-    fi
+    # Copy the generated keys to the consensus home
+    cp ${DATA_PATH}/tmp/data/priv_validator_state.json ${CONSENSUS_HOME}/data/
+    cp ${DATA_PATH}/tmp/config/node_key.json ${CONSENSUS_HOME}/config/
+    cp ${DATA_PATH}/tmp/config/priv_validator_key.json ${CONSENSUS_HOME}/config/
+
+    # Clean up temp directory
+    rm -rf ${DATA_PATH}/tmp
 
     echo "[INFO] 0gchaind initialized successfully"
 else
@@ -38,43 +50,45 @@ else
 fi
 
 # Generate JWT token if not exists
-JWT_FILE="${GETH_HOME}/jwt.hex"
-if [ ! -f "${JWT_FILE}" ]; then
+if [ ! -f "${CONSENSUS_HOME}/config/jwt.hex" ]; then
     echo "[INFO] Generating JWT authentication token..."
-    echo -n "0x$(openssl rand -hex 32)" > ${JWT_FILE}
+    /opt/0g/0gchaind jwt generate --home ${CONSENSUS_HOME} --chaincfg.chain-spec testnet
     echo "[INFO] JWT token generated"
 else
     echo "[INFO] JWT token already exists"
 fi
 
-# Copy JWT to consensus home and working directory (0gchaind needs it in cwd)
-cp ${JWT_FILE} ${CONSENSUS_HOME}/config/jwt.hex
-cp ${JWT_FILE} /data/jwt.hex
+# Copy JWT and KZG to working directory (0gchaind needs them in cwd)
+cp -f ${CONSENSUS_HOME}/config/jwt.hex ${DATA_PATH}/jwt.hex
+cp -f /opt/0g/kzg-trusted-setup.json ${DATA_PATH}/kzg-trusted-setup.json
+
+# Update moniker in config.toml
+sed -i "s/moniker = .*/moniker = \"${MONIKER}\"/" ${CONSENSUS_HOME}/config/config.toml
 
 # Configure for RPC access - update config.toml
 CONFIG_FILE="${CONSENSUS_HOME}/config/config.toml"
 if [ -f "${CONFIG_FILE}" ]; then
     echo "[INFO] Configuring RPC settings..."
 
-    # Enable RPC and set to listen on all interfaces
-    sed -i 's/laddr = "tcp:\/\/127.0.0.1:26657"/laddr = "tcp:\/\/0.0.0.0:26657"/' ${CONFIG_FILE}
+    # Enable RPC on all interfaces
+    sed -i 's|laddr = "tcp://127.0.0.1:26657"|laddr = "tcp://0.0.0.0:26657"|' ${CONFIG_FILE}
 
-    # Enable CORS for RPC
+    # Enable CORS
     sed -i 's/cors_allowed_origins = \[\]/cors_allowed_origins = ["*"]/' ${CONFIG_FILE}
 
     # Set external address if provided
     if [ -n "${EXTERNAL_ADDRESS}" ]; then
-        sed -i "s/external_address = \"\"/external_address = \"${EXTERNAL_ADDRESS}:26656\"/" ${CONFIG_FILE}
+        sed -i "s|external_address = \"\"|external_address = \"${EXTERNAL_ADDRESS}:26656\"|" ${CONFIG_FILE}
     fi
 
     # Add persistent peers if provided
     if [ -n "${PERSISTENT_PEERS}" ]; then
-        sed -i "s/persistent_peers = \"\"/persistent_peers = \"${PERSISTENT_PEERS}\"/" ${CONFIG_FILE}
+        sed -i "s|persistent_peers = \"\"|persistent_peers = \"${PERSISTENT_PEERS}\"|" ${CONFIG_FILE}
     fi
 
     # Add seeds if provided
     if [ -n "${SEEDS}" ]; then
-        sed -i "s/seeds = \"\"/seeds = \"${SEEDS}\"/" ${CONFIG_FILE}
+        sed -i "s|seeds = \"\"|seeds = \"${SEEDS}\"|" ${CONFIG_FILE}
     fi
 fi
 
@@ -82,14 +96,9 @@ fi
 APP_CONFIG="${CONSENSUS_HOME}/config/app.toml"
 if [ -f "${APP_CONFIG}" ]; then
     echo "[INFO] Configuring API settings..."
-
-    # Enable API
     sed -i 's/enable = false/enable = true/' ${APP_CONFIG}
-    sed -i 's/swagger = false/swagger = true/' ${APP_CONFIG}
-    sed -i 's/address = "tcp:\/\/localhost:1317"/address = "tcp:\/\/0.0.0.0:1317"/' ${APP_CONFIG}
-
-    # Enable gRPC
-    sed -i 's/address = "localhost:9090"/address = "0.0.0.0:9090"/' ${APP_CONFIG}
+    sed -i 's|address = "tcp://localhost:1317"|address = "tcp://0.0.0.0:1317"|' ${APP_CONFIG}
+    sed -i 's|address = "localhost:9090"|address = "0.0.0.0:9090"|' ${APP_CONFIG}
 fi
 
 echo "[INFO] Configuration complete"

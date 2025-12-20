@@ -23,12 +23,9 @@ RUN apt-get update && apt-get install -y \
 # Set environment variables
 ENV NETWORK=galileo
 ENV NETWORK_ID=16602
-ENV DATA_PATH=/data
-ENV GETH_HOME=${DATA_PATH}/geth-home
-ENV CONSENSUS_HOME=${DATA_PATH}/0gchaind-home
 
-# Create data directories
-RUN mkdir -p ${DATA_PATH} ${GETH_HOME} ${CONSENSUS_HOME}
+# Create data directory
+RUN mkdir -p /data
 
 # Download and extract Galileo release
 WORKDIR /opt/0g
@@ -39,7 +36,7 @@ RUN wget -q https://github.com/0gfoundation/0gchain-NG/releases/download/v3.0.3/
     && mv galileo-v3.0.3/validator/geth-genesis.json . \
     && mv galileo-v3.0.3/validator/geth-config.toml . \
     && mv galileo-v3.0.3/validator/kzg-trusted-setup.json . \
-    && mv galileo-v3.0.3/validator/0g-home/0gchaind-home/config/genesis.json . \
+    && mv galileo-v3.0.3/validator/0g-home . \
     && rm -rf galileo-v3.0.3 galileo-v3.0.3.tar.gz \
     && chmod +x geth 0gchaind
 
@@ -55,6 +52,7 @@ RUN chmod +x /opt/0g/entrypoint.sh
 # Geth ports
 EXPOSE 8545
 EXPOSE 8546
+EXPOSE 8551
 EXPOSE 30303
 EXPOSE 30303/udp
 
@@ -70,7 +68,7 @@ EXPOSE 9091
 VOLUME ["/data"]
 
 # Health check
-HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=3 \
     CMD curl -sf http://localhost:26657/status || exit 1
 
 ENTRYPOINT ["/opt/0g/entrypoint.sh"]
