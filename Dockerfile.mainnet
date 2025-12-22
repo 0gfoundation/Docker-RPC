@@ -29,15 +29,16 @@ ENV CHAIN_SPEC=mainnet
 RUN mkdir -p /data
 
 # Download and extract Aristotle (mainnet) release
+# Note: Mainnet structure differs from testnet - no validator/ subdirectory
 WORKDIR /opt/0g
 RUN wget -q https://github.com/0gfoundation/0gchain-Aristotle/releases/download/1.0.3/aristotle-v1.0.3.tar.gz \
     && tar -xzf aristotle-v1.0.3.tar.gz \
-    && mv aristotle-v1.0.3/validator/bin/geth . \
-    && mv aristotle-v1.0.3/validator/bin/0gchaind . \
-    && mv aristotle-v1.0.3/validator/geth-genesis.json . \
-    && mv aristotle-v1.0.3/validator/geth-config.toml . \
-    && mv aristotle-v1.0.3/validator/kzg-trusted-setup.json . \
-    && mv aristotle-v1.0.3/validator/0g-home . \
+    && mv aristotle-v1.0.3/bin/geth . \
+    && mv aristotle-v1.0.3/bin/0gchaind . \
+    && mv aristotle-v1.0.3/geth-genesis.json . \
+    && mv aristotle-v1.0.3/geth-config.toml . \
+    && mv aristotle-v1.0.3/kzg-trusted-setup.json . \
+    && mv aristotle-v1.0.3/0g-home . \
     && rm -rf aristotle-v1.0.3 aristotle-v1.0.3.tar.gz \
     && chmod +x geth 0gchaind
 
