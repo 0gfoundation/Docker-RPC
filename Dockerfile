@@ -45,8 +45,10 @@ ENV PATH="/opt/0g:${PATH}"
 
 # Copy configuration files
 COPY entrypoint.sh /opt/0g/entrypoint.sh
-COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 RUN chmod +x /opt/0g/entrypoint.sh
+
+# Create supervisor config directory (config generated at runtime)
+RUN mkdir -p /etc/supervisor/conf.d
 
 # Expose ports
 # Geth ports

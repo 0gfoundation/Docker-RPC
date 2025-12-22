@@ -101,6 +101,59 @@ if [ -f "${APP_CONFIG}" ]; then
 fi
 
 echo "[INFO] Configuration complete"
+
+# Generate supervisord config with proper EXTERNAL_IP handling
+SUPERVISORD_CONF="/etc/supervisor/conf.d/supervisord.conf"
+
+# Build geth command
+GETH_CMD="/opt/0g/geth --config geth-config.toml --datadir /data/0g-home/geth-home --networkid 16602 --authrpc.jwtsecret /opt/0g/jwt.hex"
+if [ -n "${EXTERNAL_IP}" ]; then
+    GETH_CMD="${GETH_CMD} --nat extip:${EXTERNAL_IP}"
+    echo "[INFO] Using external IP for geth NAT: ${EXTERNAL_IP}"
+else
+    echo "[WARN] EXTERNAL_IP not set, geth will use default NAT detection"
+fi
+
+# Build 0gchaind command
+CHAIND_CMD="/opt/0g/0gchaind start --rpc.laddr tcp://0.0.0.0:26657 --chaincfg.kzg.trusted-setup-path=kzg-trusted-setup.json --chaincfg.engine.jwt-secret-path=jwt.hex --chaincfg.block-store-service.enabled --home /data/0g-home/0gchaind-home"
+if [ -n "${EXTERNAL_IP}" ]; then
+    CHAIND_CMD="${CHAIND_CMD} --p2p.external_address ${EXTERNAL_IP}:26656"
+    echo "[INFO] Using external IP for 0gchaind P2P: ${EXTERNAL_IP}"
+fi
+
+# Write supervisord config
+cat > ${SUPERVISORD_CONF} << EOF
+[supervisord]
+nodaemon=true
+logfile=/var/log/supervisord.log
+pidfile=/var/run/supervisord.pid
+user=root
+
+[program:geth]
+command=${GETH_CMD}
+directory=/opt/0g
+autostart=true
+autorestart=true
+stderr_logfile=/data/0g-home/log/geth.err.log
+stdout_logfile=/data/0g-home/log/geth.out.log
+priority=10
+startsecs=5
+
+[program:0gchaind]
+command=${CHAIND_CMD}
+directory=/opt/0g
+autostart=true
+autorestart=true
+stderr_logfile=/data/0g-home/log/0gchaind.err.log
+stdout_logfile=/data/0g-home/log/0gchaind.out.log
+priority=20
+startsecs=10
+
+[eventlistener:processes]
+command=bash -c "echo READY && read line && kill -SIGTERM \$(cat /var/run/supervisord.pid)"
+events=PROCESS_STATE_FATAL
+EOF
+
 echo "[INFO] Starting services via supervisord..."
 
 # Start supervisord to manage both processes
