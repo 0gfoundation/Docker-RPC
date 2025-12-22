@@ -58,8 +58,11 @@ else
     echo "[INFO] JWT token already exists"
 fi
 
-# Copy JWT to /opt/0g directory (0gchaind runs from there and needs jwt.hex in cwd)
+# Copy JWT to multiple locations (processes may look in different places)
 cp -f ${CONSENSUS_HOME}/config/jwt.hex /opt/0g/jwt.hex
+cp -f ${CONSENSUS_HOME}/config/jwt.hex ${GETH_HOME}/jwt.hex
+echo "[INFO] JWT file locations:"
+ls -la /opt/0g/jwt.hex ${GETH_HOME}/jwt.hex ${CONSENSUS_HOME}/config/jwt.hex
 
 # Update moniker in config.toml
 sed -i "s/moniker = .*/moniker = \"${MONIKER}\"/" ${CONSENSUS_HOME}/config/config.toml
@@ -105,14 +108,31 @@ echo "[INFO] Configuration complete"
 # Generate supervisord config with proper EXTERNAL_IP handling
 SUPERVISORD_CONF="/etc/supervisor/conf.d/supervisord.conf"
 
-# Build geth command
-GETH_CMD="/opt/0g/geth --config geth-config.toml --datadir /data/0g-home/geth-home --networkid 16602 --authrpc.jwtsecret /opt/0g/jwt.hex"
+# Build geth command (matching official docs exactly)
+GETH_CMD="/opt/0g/geth --config geth-config.toml --datadir /data/0g-home/geth-home --networkid 16602"
 if [ -n "${EXTERNAL_IP}" ]; then
     GETH_CMD="${GETH_CMD} --nat extip:${EXTERNAL_IP}"
     echo "[INFO] Using external IP for geth NAT: ${EXTERNAL_IP}"
 else
     echo "[WARN] EXTERNAL_IP not set, geth will use default NAT detection"
 fi
+
+echo "[DEBUG] Geth command: ${GETH_CMD}"
+
+# Test geth binary and show version
+echo "[DEBUG] Testing geth binary..."
+/opt/0g/geth version || echo "[ERROR] geth version check failed"
+
+# Show geth-config.toml contents for debugging
+echo "[DEBUG] geth-config.toml contents:"
+cat /opt/0g/geth-config.toml
+
+# Quick test run of geth to catch startup errors
+echo "[DEBUG] Running geth test to check for startup errors..."
+cd /opt/0g
+timeout 5 ${GETH_CMD} 2>&1 || true
+echo "[DEBUG] Geth test complete (timeout is expected)"
+cd /
 
 # Build 0gchaind command
 CHAIND_CMD="/opt/0g/0gchaind start --rpc.laddr tcp://0.0.0.0:26657 --chaincfg.kzg.trusted-setup-path=kzg-trusted-setup.json --chaincfg.engine.jwt-secret-path=jwt.hex --chaincfg.block-store-service.enabled --home /data/0g-home/0gchaind-home"
