@@ -2,8 +2,8 @@ services:
   0g-rpc-node:
     build:
       context: .
-      dockerfile: Dockerfile
-    container_name: 0g-rpc-galileo
+      dockerfile: ${DOCKERFILE:-Dockerfile.testnet}
+    container_name: 0g-rpc-${NETWORK:-galileo}
     restart: unless-stopped
     environment:
       # Node identification

@@ -1,11 +1,11 @@
-# 0G RPC Node - Testnet (Galileo)
+# 0G RPC Node - Mainnet (Aristotle)
 # Non-validator node for RPC access
 
 FROM --platform=linux/amd64 ubuntu:22.04
 
 LABEL maintainer="0G RPC Node"
-LABEL version="galileo-v3.0.3"
-LABEL description="0G Chain Testnet RPC Node (Galileo)"
+LABEL version="aristotle-v1.0.3"
+LABEL description="0G Chain Mainnet RPC Node (Aristotle)"
 
 # Prevent interactive prompts during package installation
 ENV DEBIAN_FRONTEND=noninteractive
@@ -21,23 +21,24 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 
 # Set environment variables
-ENV NETWORK=galileo
-ENV NETWORK_ID=16602
+ENV NETWORK=aristotle
+ENV NETWORK_ID=16661
+ENV CHAIN_SPEC=mainnet
 
 # Create data directory
 RUN mkdir -p /data
 
-# Download and extract Galileo release
+# Download and extract Aristotle (mainnet) release
 WORKDIR /opt/0g
-RUN wget -q https://github.com/0gfoundation/0gchain-NG/releases/download/v3.0.3/galileo-v3.0.3.tar.gz \
-    && tar -xzf galileo-v3.0.3.tar.gz \
-    && mv galileo-v3.0.3/validator/bin/geth . \
-    && mv galileo-v3.0.3/validator/bin/0gchaind . \
-    && mv galileo-v3.0.3/validator/geth-genesis.json . \
-    && mv galileo-v3.0.3/validator/geth-config.toml . \
-    && mv galileo-v3.0.3/validator/kzg-trusted-setup.json . \
-    && mv galileo-v3.0.3/validator/0g-home . \
-    && rm -rf galileo-v3.0.3 galileo-v3.0.3.tar.gz \
+RUN wget -q https://github.com/0gfoundation/0gchain-Aristotle/releases/download/1.0.3/aristotle-v1.0.3.tar.gz \
+    && tar -xzf aristotle-v1.0.3.tar.gz \
+    && mv aristotle-v1.0.3/validator/bin/geth . \
+    && mv aristotle-v1.0.3/validator/bin/0gchaind . \
+    && mv aristotle-v1.0.3/validator/geth-genesis.json . \
+    && mv aristotle-v1.0.3/validator/geth-config.toml . \
+    && mv aristotle-v1.0.3/validator/kzg-trusted-setup.json . \
+    && mv aristotle-v1.0.3/validator/0g-home . \
+    && rm -rf aristotle-v1.0.3 aristotle-v1.0.3.tar.gz \
     && chmod +x geth 0gchaind
 
 # Add binaries to PATH

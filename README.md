@@ -1,65 +1,101 @@
-# 0G RPC Node - Docker Setup (Testnet Galileo)
+# 0G RPC Node - Docker Setup
 
-A Docker-based setup for running a 0G Chain RPC node on the Galileo testnet.
+A Docker-based setup for running a 0G Chain RPC node on **Mainnet (Aristotle)** or **Testnet (Galileo)**.
+
+## Networks
+
+| Network | Name | Network ID | Chain Spec |
+|---------|------|------------|------------|
+| Mainnet | Aristotle | 16661 | mainnet |
+| Testnet | Galileo | 16602 | testnet |
 
 ## Hardware Requirements
 
-| Component | Requirement |
-|-----------|-------------|
-| Memory    | 64 GB       |
-| CPU       | 8 cores     |
-| Disk      | 4 TB NVME SSD |
-| Bandwidth | 100 MBps up/down |
+| Component | Mainnet | Testnet |
+|-----------|---------|---------|
+| Memory    | 64 GB   | 64 GB   |
+| CPU       | 8 cores | 8 cores |
+| Disk      | 1 TB NVME SSD | 4 TB NVME SSD |
+| Bandwidth | 100 MBps up/down | 100 MBps up/down |
 
 ## Quick Start
 
-### 1. Build and Run
+### Testnet (Galileo) - Default
 
 ```bash
 # Build the Docker image
 docker-compose build
 
-# Start the node
-docker-compose up -d
+# Start the node (set your external IP)
+EXTERNAL_IP=<your-public-ip> docker-compose up -d
 
 # View logs
 docker-compose logs -f
 ```
 
-### 2. Check Node Status
+### Mainnet (Aristotle)
 
 ```bash
-# Check sync status
-curl http://localhost:26657/status | jq '.result.sync_info'
+# Build the mainnet Docker image
+DOCKERFILE=Dockerfile.mainnet NETWORK=aristotle docker-compose build
 
-# Check connected peers
-curl http://localhost:26657/net_info | jq '.result.n_peers'
+# Start the node (set your external IP)
+DOCKERFILE=Dockerfile.mainnet NETWORK=aristotle EXTERNAL_IP=<your-public-ip> docker-compose up -d
 
-# Check latest block
-curl http://localhost:26657/status | jq '.result.sync_info.latest_block_height'
+# View logs
+docker-compose logs -f
 ```
 
 ## Configuration
 
 ### Environment Variables
 
-Edit `docker-compose.yml` to configure:
-
 | Variable | Description | Default |
 |----------|-------------|---------|
+| `DOCKERFILE` | Dockerfile to use | `Dockerfile.testnet` |
+| `NETWORK` | Network name (for container naming) | `galileo` |
 | `MONIKER` | Node name | `my-0g-rpc-node` |
-| `EXTERNAL_ADDRESS` | Your public IP for P2P | - |
+| `EXTERNAL_IP` | Your public IP for P2P (required) | - |
 | `PERSISTENT_PEERS` | Comma-separated peer list | - |
 | `SEEDS` | Comma-separated seed nodes | - |
 
-### Adding Peers
+### Example with All Options
 
-Uncomment and configure in `docker-compose.yml`:
+```bash
+# Testnet with custom moniker and peers
+EXTERNAL_IP=1.2.3.4 \
+MONIKER=my-testnet-node \
+PERSISTENT_PEERS=node_id@ip:port \
+docker-compose up -d
 
-```yaml
-environment:
-  - PERSISTENT_PEERS=node_id@ip:port,node_id2@ip2:port
-  - SEEDS=seed_node_id@ip:port
+# Mainnet with custom moniker
+DOCKERFILE=Dockerfile.mainnet \
+NETWORK=aristotle \
+EXTERNAL_IP=1.2.3.4 \
+MONIKER=my-mainnet-node \
+docker-compose up -d
+```
+
+## Check Node Status
+
+```bash
+# Check sync status
+curl -s http://localhost:26657/status | jq '.result.sync_info'
+
+# Check connected peers
+curl -s http://localhost:26657/net_info | jq '.result.n_peers'
+
+# Check latest block
+curl -s http://localhost:26657/status | jq '.result.sync_info.latest_block_height'
+
+# Test Geth JSON-RPC
+curl -s -X POST -H "Content-Type: application/json" \
+  --data '{"jsonrpc":"2.0","method":"eth_blockNumber","params":[],"id":1}' \
+  http://localhost:8545
+
+# Check supervisor process status
+docker exec 0g-rpc-galileo supervisorctl status  # testnet
+docker exec 0g-rpc-aristotle supervisorctl status  # mainnet
 ```
 
 ## Exposed Ports
@@ -105,7 +141,7 @@ ws://localhost:8546
 docker-compose down
 
 # Backup data volume
-docker run --rm -v 0g-data:/data -v $(pwd)/backup:/backup \
+docker run --rm -v docker-rpc_0g-data:/data -v $(pwd)/backup:/backup \
   ubuntu tar cvf /backup/0g-backup.tar /data
 ```
 
@@ -113,7 +149,7 @@ docker run --rm -v 0g-data:/data -v $(pwd)/backup:/backup \
 
 ```bash
 # Restore from backup
-docker run --rm -v 0g-data:/data -v $(pwd)/backup:/backup \
+docker run --rm -v docker-rpc_0g-data:/data -v $(pwd)/backup:/backup \
   ubuntu tar xvf /backup/0g-backup.tar -C /
 ```
 
@@ -125,11 +161,13 @@ docker run --rm -v 0g-data:/data -v $(pwd)/backup:/backup \
 # All logs
 docker-compose logs -f
 
-# Geth logs only
-docker exec 0g-rpc-galileo tail -f /var/log/geth.out.log
+# Geth logs only (testnet)
+docker exec 0g-rpc-galileo cat /data/0g-home/log/geth.out.log
 
-# 0gchaind logs only
-docker exec 0g-rpc-galileo tail -f /var/log/0gchaind.out.log
+# 0gchaind logs only (testnet)
+docker exec 0g-rpc-galileo cat /data/0g-home/log/0gchaind.out.log
+
+# For mainnet, replace 'galileo' with 'aristotle'
 ```
 
 ### Restart Services
@@ -142,7 +180,7 @@ docker-compose restart
 docker-compose down && docker-compose up -d
 ```
 
-### Reset Data
+### Reset Data (Start Fresh)
 
 ```bash
 # Stop and remove everything including data
@@ -152,11 +190,33 @@ docker-compose down -v
 docker-compose up -d --build
 ```
 
-## Network Information
+### Switching Networks
 
-- **Network**: Galileo (Testnet)
-- **Chain ID**: `zgtendermint_16602-1`
-- **Network ID**: `16602`
+If switching from testnet to mainnet (or vice versa), you must remove the old data volume:
+
+```bash
+# Stop and remove container
+docker-compose down
+
+# Remove the data volume
+docker volume rm docker-rpc_0g-data
+
+# Build and start with new network
+DOCKERFILE=Dockerfile.mainnet NETWORK=aristotle docker-compose build
+DOCKERFILE=Dockerfile.mainnet NETWORK=aristotle EXTERNAL_IP=<ip> docker-compose up -d
+```
+
+## File Structure
+
+```
+.
+├── Dockerfile.testnet    # Testnet (Galileo) image
+├── Dockerfile.mainnet    # Mainnet (Aristotle) image
+├── docker-compose.yml    # Docker Compose configuration
+├── entrypoint.sh         # Container entrypoint script
+├── supervisord.conf      # Reference (generated at runtime)
+└── README.md
+```
 
 ## License
 

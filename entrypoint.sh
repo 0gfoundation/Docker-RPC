@@ -8,9 +8,26 @@ CONSENSUS_HOME="${OG_HOME}/0gchaind-home"
 LOG_DIR="${OG_HOME}/log"
 MONIKER="${MONIKER:-0g-rpc-node}"
 
+# Network configuration from Dockerfile ENV variables
+# NETWORK: aristotle (mainnet) or galileo (testnet)
+# NETWORK_ID: 16661 (mainnet) or 16602 (testnet)
+# CHAIN_SPEC: mainnet or testnet
+NETWORK="${NETWORK:-galileo}"
+NETWORK_ID="${NETWORK_ID:-16602}"
+CHAIN_SPEC="${CHAIN_SPEC:-testnet}"
+
+# Display network info
+if [ "$NETWORK" = "aristotle" ]; then
+    NETWORK_DISPLAY="Mainnet (Aristotle)"
+else
+    NETWORK_DISPLAY="Testnet (Galileo)"
+fi
+
 echo "=========================================="
-echo "  0G RPC Node - Testnet (Galileo)"
+echo "  0G RPC Node - ${NETWORK_DISPLAY}"
 echo "=========================================="
+echo "[INFO] Network ID: ${NETWORK_ID}"
+echo "[INFO] Chain Spec: ${CHAIN_SPEC}"
 
 # Copy the pre-packaged 0g-home structure if not exists
 if [ ! -d "${OG_HOME}" ]; then
@@ -33,8 +50,8 @@ fi
 if [ ! -f "${CONSENSUS_HOME}/config/priv_validator_key.json" ]; then
     echo "[INFO] Initializing 0gchaind consensus client..."
 
-    # Initialize to a temp directory
-    /opt/0g/0gchaind init ${MONIKER} --home ${DATA_PATH}/tmp --chaincfg.chain-spec testnet
+    # Initialize to a temp directory with correct chain-spec
+    /opt/0g/0gchaind init ${MONIKER} --home ${DATA_PATH}/tmp --chaincfg.chain-spec ${CHAIN_SPEC}
 
     # Copy the generated keys to the consensus home
     cp ${DATA_PATH}/tmp/data/priv_validator_state.json ${CONSENSUS_HOME}/data/
@@ -52,7 +69,7 @@ fi
 # Generate JWT token if not exists
 if [ ! -f "${CONSENSUS_HOME}/config/jwt.hex" ]; then
     echo "[INFO] Generating JWT authentication token..."
-    /opt/0g/0gchaind jwt generate --home ${CONSENSUS_HOME} --chaincfg.chain-spec testnet
+    /opt/0g/0gchaind jwt generate --home ${CONSENSUS_HOME} --chaincfg.chain-spec ${CHAIN_SPEC}
     echo "[INFO] JWT token generated"
 else
     echo "[INFO] JWT token already exists"
@@ -108,8 +125,8 @@ echo "[INFO] Configuration complete"
 # Generate supervisord config with proper EXTERNAL_IP handling
 SUPERVISORD_CONF="/etc/supervisor/conf.d/supervisord.conf"
 
-# Build geth command (matching official docs exactly)
-GETH_CMD="/opt/0g/geth --config geth-config.toml --datadir /data/0g-home/geth-home --networkid 16602"
+# Build geth command (matching official docs exactly, using NETWORK_ID from Dockerfile)
+GETH_CMD="/opt/0g/geth --config geth-config.toml --datadir /data/0g-home/geth-home --networkid ${NETWORK_ID}"
 if [ -n "${EXTERNAL_IP}" ]; then
     GETH_CMD="${GETH_CMD} --nat extip:${EXTERNAL_IP}"
     echo "[INFO] Using external IP for geth NAT: ${EXTERNAL_IP}"
